@@ -1,0 +1,75 @@
+Blender hacks
+=============
+:date: May 2014
+:author: Ichthyostega
+
+_This is a clone from Blender upstream git -- for experiments, extensions, patches_
+
+Improving the 2D stabilisator function
+--------------------------------------
+
+Recently I tried to use Blender to prepare some video shots for editing. +
+
+While generally speaking the tracker component of Blender is very powerful and opens endles possiblities,
+I found the 2D stabilisation support somewhat lacking.
+
+Problems
+~~~~~~~~
+- unpredictable bumpiness of the translation stabilisation, which just doesn't go away, even when
+  adding several tracks with carefully chosen layout
+- the canvas does not adapt, which makes it near impossible to deal with sidewise tracking or
+  panning shots
+- tracks with later onset and gaps cause hard to understand problems
+- rotation stabilsation works quite well in a ``clean demo'' setup, but is unusable when
+  it's needed most.
+
+  * only a single track can be used to control rotation
+  * this track doesn't pick up the angular movements in a correct way
+  * when the tracking marker moves in the sky or floor area, unpredictable jumps can happen
+  * when any track starts at a differing position, the rotation compensation flounders completely,
+    flipping the fram upside down
+
+A closer investigation of the Blender source code indicated some problems with the current implementation.
+
+- so called ``median'' actually uses just two _outlier_ tracks and thus throws away most of the
+  information. Especially bad, since tracks close to the border tend to be problematic in practice
+- ``median'' behaves instable and depends on the track configuration, especially when several tracks
+  start or end not at the same frame.
+- the rotation stabilisation support hooks in at top call level and does not integrate well with
+  the rest of the code structure; this might explain why there is only one rotation track
+- the rotation is measured at the unfortunate ``median'' location (probably with the intention
+  of using something like a weight center of tracking positions), but the determined angle
+  is applied in the frame center, which leads to wrong positions and spurions movements
+  basically almost everywhere in the frame.
+- the possibility of several track starting / ending at different frames, or containg gaps
+  in the data is not properly handeled. Instead, just the first/last value is used as placeholder.
+  Compbine this with using the ``median'' as reference point for rotation, and we get all sorts
+  of unpredicatble behaviour
+
+All theses problems aren't fundamental though, they can be amended by handling all aspecs
+as systematic as possible.
+
+Basic Concept of the reworked Version
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To get to such a more uniform approach, in my reworked version, all data measurements are organised
+as *normalised contributions*, which are then combined by a *weighted average*.
+
+A 100% mathematical correct calculation would require to _integrate_ these contributions, that is,
+average the steps over all track for each single frame, and then sum up the steps from start frame
+to end frame. But this isn't feasible, for longer video sequences. But this calculation can be
+reasonably approached by looking at a start frame and the current frame, and using (vector) distances
+to get the whole contribution of a track in one step. Thus we calculate the cummulated contribution
+for each track and average then over all tracks. This approach doesn't capture the effect of track
+weights changing dynamically, but this error is acceptable.
+
+To deal with the flexible track start positions, we introduce the following definitions
+
+anchor frame::
+  this is a global reference point and can be just frame 0 -- but preferably it is chosen
+  in the middle of the video sequence. By definition the postion and rotation of the image
+  is set to zero for the anchor frame. Preferably the anchor frame is a position where the
+  subject is optimally positioned in the image composition.
+
+
+
