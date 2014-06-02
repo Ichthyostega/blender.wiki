@@ -71,5 +71,102 @@ anchor frame::
   is set to zero for the anchor frame. Preferably the anchor frame is a position where the
   subject is optimally positioned in the image composition.
 
+reference frame of a track::
+  for _each_ track we define a _specific_ reference frame. This frame is choosen as the
+  track's data frame as close as possible to the anchor frame (ideally _at_ the anchor-frame).
 
+baseline contribution::
+  for each track and each individual measurement data feed, we define the baseline contribution
+  as the cummulated value of this data feed _at the reference frame_. Obviously, this baseline
+  contribution doesn't contain values produced by the track itself, because the reference frame
+  is as close as possible to the anchor. Thus we can _approximate_ the baseline contribution
+  by the average measurement of _all those other tracks, which cover the timespan between
+  anchor frame and our local reference frame.
 
+Together, this allows to ``bootstrap'' the calculation for all tracks.
+
+normalised contributions
+~~~~~~~~~~~~~~~~~~~~~~~~
+For each data feed, we try to get the contributions into a ``logically standardised'' shape.
+
+- for offsets, we subtract the position of at the reference frame
+- for angles, we subtract the angle measurement at the reference frame
+- for scale measurements, we divide through the scale measurment of this track at reference frame.
+
+Obviously, this normalisation constant and the baseline can be packed into a single pre computed
+value for each track and data feed.
+
+By following this rule, we get for each data feed a measurement which represents the _observed
+movement of the image frame_. We try to keep that clearly distinct from the setup of a function
+to _compensate_ this movement. But this compensation function _must be defined exactly in the
+same way as the data measurement is retrieved.
+
+Especially this means, that, for compensation, the rotation has to be performed around _exactly
+the same _pivot point_, which has been used to retrieve the rotation information for this frame.
+
+The problem of the pivot frame
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+The most tricky part is how to pick the pivot frame for rotation and scale compensation.
+A 100% compensation is only possible, when this pivot has been suitably chosen. Unfortunately
+there seems to be no easy rule for this choice. Especially we have to consider that in practice
+the tracking points are not 100% stable and contain some error, both image quanitsation error
+and errors caused by 3D perspective. Especially the latter -- movement of tracking points in
+3D space -- tend to produce spurious rotation information.
+
+As a simple starting point, for this reworked version I've chosen simply the image center as
+pivot point -- but the _image center after applying the translation compensation_. The following
+diagram shows the situation when compensating a rotation movement. Note that for the original
+image in camera, the rotation center is _not_ on the horizon, but slightly above.
+
+image::https://github.com/Ichthyostega/blender/raw/stabilizer_demo/stabilizer.png["what we do to compensate 2d image movement", height=768]
+
+step-1::
+  we determine the translation offset by averaging over the measurement points
+step-2::
+  we shift the pivot point (= image center) of frame-B by the translation compensation.
+  This happens to bring it to the corresponding position (image center) of frame-A
+step-3::
+  now we can measure the _angle changes_ for each tracking point. We average over these
+  angle contributions. Note: the asymetry causes slightly differing angles for both points,
+  the average lies in the middle
+
+When we now rotate the frame-B _around the translation compensated pivot point_ and then
+apply the translation offset, we get a close match, but we miss the target points by a
+small margin. In this example, we can just ``see'' that the correct pivot point would
+have been where the two horizon lines cross -- but we shouldn't think that matters
+are as clear in a real world situation
+
+- the rotation center does not necessarily lie on the horizon line. In fact, it can
+  be everywhere in the frame, just where the camera operator sees fit
+- in practice, the movements of the tracking points are not ``clean'' (like in this
+  example), but contain errors
+
+Features of this rework of Blender's 2D stabilisator
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+- ability to pick multiple tracks for translation compensation, and to pick the same
+  or other tracks for rotation compensation.
+- detection of scale changes (Zoom) together with rotation
+- the ability to define a *expected target position* of the stabilized image
+
+Image target position
+^^^^^^^^^^^^^^^^^^^^^
+In practice, the stabilized shots are rarely static. Rather, the camera made all kinds
+of zoom, pan, and traveling movements. Deliberately, _we want to reconstruct these movements_
+-- just we want them in a clean fashion. Moreover, please note that it is in principle impossible
+to calculate these reconstructed movements automatically -- since the actual movements involve
+an aestecic component and thus are partially based on taste.
+
+The approach proposed here is to work these intended movements right into the parameters
+of the stabilisation -- and do so _before_ it is applied to the image. Basically this means
+that the raw stabilisation data is _corrected_ by (compensates for) the intended movement.
+The net effect is that the corrected image stays in frame
+
+- when the camera pans or travels, the raw stabilisation would soon move the image entirely
+  out of frame. But by _animating_ the parameter for the target position, we can keep the
+  image roughly in frame
+- by animating the target rotation, we can follown the rolling and tilting movement of
+  the original shot
+- when the original shot contains a zoom, the scale detection of the stabilisation function
+  will apply the reverse of the zoom. If we zoom to tele, the stabilised frame will become
+  smaller. By animating the target zoom parameter, we can now create a smooth zoom according
+  to the actual eastetic demands
