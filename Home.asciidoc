@@ -152,7 +152,7 @@ Image target position
 ^^^^^^^^^^^^^^^^^^^^^
 In practice, the stabilized shots are rarely static. Rather, the camera made all kinds
 of zoom, pan, and traveling movements. Deliberately, _we want to reconstruct these movements_
--- just we want them in a clean fashion. Moreover, please note that it is in principle impossible
+-- we do not want to ``correct'' the original movements, rather we want to re-do them in a more considerate. Moreover, please note that it is in principle impossible
 to calculate these reconstructed movements automatically -- since the actual movements involve
 an aestecic component and thus are partially based on taste.
 
