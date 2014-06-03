@@ -5,12 +5,12 @@ Blender hacks
 
 _This is a clone from Blender upstream git -- for experiments, extensions, patches_
 
-Improving the 2D stabilisator function
---------------------------------------
+Improving the 2D stabiliser function
+------------------------------------
 
 Recently I tried to use Blender to prepare some video shots for editing. +
 
-While generally speaking the tracker component of Blender is very powerful and opens endles possiblities,
+While generally speaking the tracker component of Blender is very powerful and opens endless possibilities,
 I found the 2D stabilisation support somewhat lacking.
 
 Problems
@@ -20,31 +20,31 @@ Problems
 - the canvas does not adapt, which makes it near impossible to deal with sidewise tracking or
   panning shots
 - tracks with later onset and gaps cause hard to understand problems
-- rotation stabilsation works quite well in a ``clean demo'' setup, but is unusable when
+- rotation stabilisation works quite well in a ``clean demo'' setup, but is unusable when
   it's needed most.
 
   * only a single track can be used to control rotation
   * this track doesn't pick up the angular movements in a correct way
   * when the tracking marker moves in the sky or floor area, unpredictable jumps can happen
   * when any track starts at a differing position, the rotation compensation flounders completely,
-    flipping the fram upside down
+    flipping the frame upside down
 
 A closer investigation of the Blender source code indicated some problems with the current implementation.
 
 - so called ``median'' actually uses just two _outlier_ tracks and thus throws away most of the
   information. Especially bad, since tracks close to the border tend to be problematic in practice
-- ``median'' behaves instable and depends on the track configuration, especially when several tracks
+- ``median'' behaves unstable and depends on the track configuration, especially when several tracks
   start or end not at the same frame.
 - the rotation stabilisation support hooks in at top call level and does not integrate well with
   the rest of the code structure; this might explain why there is only one rotation track
 - the rotation is measured at the unfortunate ``median'' location (probably with the intention
-  of using something like a weight center of tracking positions), but the determined angle
-  is applied in the frame center, which leads to wrong positions and spurions movements
+  of using something like a weight centre of tracking positions), but the determined angle
+  is applied in the frame centre, which leads to wrong positions and spurious movements
   basically almost everywhere in the frame.
-- the possibility of several track starting / ending at different frames, or containg gaps
-  in the data is not properly handeled. Instead, just the first/last value is used as placeholder.
-  Compbine this with using the ``median'' as reference point for rotation, and we get all sorts
-  of unpredicatble behaviour
+- the possibility of several track starting / ending at different frames, or containing gaps
+  in the data is not properly handled. Instead, just the first/last value is used as placeholder.
+  Combine this with using the ``median'' as reference point for rotation, and we get all sorts
+  of unpredictable behaviour
 
 All theses problems aren't fundamental though, they can be amended by handling all aspecs
 as systematic as possible.
@@ -59,7 +59,7 @@ A 100% mathematical correct calculation would require to _integrate_ these contr
 average the steps over all track for each single frame, and then sum up the steps from start frame
 to end frame. But this isn't feasible, for longer video sequences. But this calculation can be
 reasonably approached by looking at a start frame and the current frame, and using (vector) distances
-to get the whole contribution of a track in one step. Thus we calculate the cummulated contribution
+to get the whole contribution of a track in one step. Thus we calculate the cumulated contribution
 for each track and average then over all tracks. This approach doesn't capture the effect of track
 weights changing dynamically, but this error is acceptable.
 
@@ -67,17 +67,17 @@ To deal with the flexible track start positions, we introduce the following defi
 
 anchor frame::
   this is a global reference point and can be just frame 0 -- but preferably it is chosen
-  in the middle of the video sequence. By definition the postion and rotation of the image
+  in the middle of the video sequence. By definition the position and rotation of the image
   is set to zero for the anchor frame. Preferably the anchor frame is a position where the
   subject is optimally positioned in the image composition.
 
 reference frame of a track::
-  for _each_ track we define a _specific_ reference frame. This frame is choosen as the
+  for _each_ track we define a _specific_ reference frame. This frame is chosen as the
   track's data frame as close as possible to the anchor frame (ideally _at_ the anchor-frame).
 
 baseline contribution::
   for each track and each individual measurement data feed, we define the baseline contribution
-  as the cummulated value of this data feed _at the reference frame_. Obviously, this baseline
+  as the cumulated value of this data feed _at the reference frame_. Obviously, this baseline
   contribution doesn't contain values produced by the track itself, because the reference frame
   is as close as possible to the anchor. Thus we can _approximate_ the baseline contribution
   by the average measurement of _all those other tracks, which cover the timespan between
@@ -91,7 +91,7 @@ For each data feed, we try to get the contributions into a ``logically standardi
 
 - for offsets, we subtract the position of at the reference frame
 - for angles, we subtract the angle measurement at the reference frame
-- for scale measurements, we divide through the scale measurment of this track at reference frame.
+- for scale measurements, we divide through the scale measurement of this track at reference frame.
 
 Obviously, this normalisation constant and the baseline can be packed into a single pre computed
 value for each track and data feed.
@@ -109,25 +109,25 @@ The problem of the pivot frame
 The most tricky part is how to pick the pivot frame for rotation and scale compensation.
 A 100% compensation is only possible, when this pivot has been suitably chosen. Unfortunately
 there seems to be no easy rule for this choice. Especially we have to consider that in practice
-the tracking points are not 100% stable and contain some error, both image quanitsation error
+the tracking points are not 100% stable and contain some error, both image quantisation error
 and errors caused by 3D perspective. Especially the latter -- movement of tracking points in
 3D space -- tend to produce spurious rotation information.
 
-As a simple starting point, for this reworked version I've chosen simply the image center as
-pivot point -- but the _image center after applying the translation compensation_. The following
+As a simple starting point, for this reworked version I've chosen simply the image centre as
+pivot point -- but the _image centre after applying the translation compensation_. The following
 diagram shows the situation when compensating a rotation movement. Note that for the original
-image in camera, the rotation center is _not_ on the horizon, but slightly above.
+image in camera, the rotation centre is _not_ on the horizon, but slightly above.
 
 image::https://github.com/Ichthyostega/blender/raw/stabilizer_demo/stabilizer.png["what we do to compensate 2d image movement", height=768]
 
 step-1::
   we determine the translation offset by averaging over the measurement points
 step-2::
-  we shift the pivot point (= image center) of frame-B by the translation compensation.
-  This happens to bring it to the corresponding position (image center) of frame-A
+  we shift the pivot point (= image centre) of frame-B by the translation compensation.
+  This happens to bring it to the corresponding position (image centre) of frame-A
 step-3::
   now we can measure the _angle changes_ for each tracking point. We average over these
-  angle contributions. Note: the asymetry causes slightly differing angles for both points,
+  angle contributions. Note: the asymmetry causes slightly differing angles for both points,
   the average lies in the middle
 
 When we now rotate the frame-B _around the translation compensated pivot point_ and then
@@ -136,13 +136,13 @@ small margin. In this example, we can just ``see'' that the correct pivot point 
 have been where the two horizon lines cross -- but we shouldn't think that matters
 are as clear in a real world situation
 
-- the rotation center does not necessarily lie on the horizon line. In fact, it can
+- the rotation centre does not necessarily lie on the horizon line. In fact, it can
   be everywhere in the frame, just where the camera operator sees fit
 - in practice, the movements of the tracking points are not ``clean'' (like in this
   example), but contain errors
 
-Features of this rework of Blender's 2D stabilisator
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Features of this rework of Blender's 2D stabilizer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 - ability to pick multiple tracks for translation compensation, and to pick the same
   or other tracks for rotation compensation.
 - detection of scale changes (Zoom) together with rotation
@@ -151,10 +151,10 @@ Features of this rework of Blender's 2D stabilisator
 Image target position
 ^^^^^^^^^^^^^^^^^^^^^
 In practice, the stabilized shots are rarely static. Rather, the camera made all kinds
-of zoom, pan, and traveling movements. Deliberately, _we want to reconstruct these movements_
+of zoom, pan, and travelling movements. Deliberately, _we want to reconstruct these movements_
 -- we do not want to ``correct'' the original movements, rather we want to re-do them in a more considerate. Moreover, please note that it is in principle impossible
 to calculate these reconstructed movements automatically -- since the actual movements involve
-an aestecic component and thus are partially based on taste.
+an esthetical component and thus are partially based on taste.
 
 The approach proposed here is to work these intended movements right into the parameters
 of the stabilisation -- and do so _before_ it is applied to the image. Basically this means
@@ -164,9 +164,9 @@ The net effect is that the corrected image stays in frame
 - when the camera pans or travels, the raw stabilisation would soon move the image entirely
   out of frame. But by _animating_ the parameter for the target position, we can keep the
   image roughly in frame
-- by animating the target rotation, we can follown the rolling and tilting movement of
+- by _animating_ the target rotation, we can follow the rolling and tilting movement of
   the original shot
 - when the original shot contains a zoom, the scale detection of the stabilisation function
   will apply the reverse of the zoom. If we zoom to tele, the stabilised frame will become
-  smaller. By animating the target zoom parameter, we can now create a smooth zoom according
-  to the actual eastetic demands
+  smaller. By _animating_ the target zoom parameter, we can now create a smooth zoom according
+  to the actual esthetical demands
