@@ -11,14 +11,13 @@ Improving the 2D stabiliser function
 Recently I tried to use Blender to prepare some video shots for editing. +
 
 While generally speaking the tracker component of Blender is very powerful and opens endless possibilities,
-I found the 2D stabilisation support somewhat lacking.
+I found the 2D stabilisation support to be somewhat lacking.
 
 Problems
 ~~~~~~~~
 - unpredictable bumpiness of the translation stabilisation, which just doesn't go away, even when
   adding several tracks with carefully chosen layout
-- the canvas does not adapt, which makes it near impossible to deal with sidewise tracking or
-  panning shots
+- the canvas does not adapt and expand on demand, which makes it near impossible to deal with sidewise tracking or panning shots
 - tracks with later onset and gaps cause hard to understand problems
 - rotation stabilisation works quite well in a ``clean demo'' setup, but is unusable when
   it's needed most.
@@ -43,31 +42,71 @@ A closer investigation of the Blender source code indicated some problems with t
   intention of using something like a weight centre of tracking positions), but the determined angle
   is applied in the frame centre, which leads to wrong positions and spurious movements
   basically almost everywhere in the frame.
-- no proper handling for the possibility of track to cover different time intervals, or to 
+- no proper handling for the possibility of tracks to cover different time intervals, or to 
   contain gaps. Instead, just the first/last value is used as placeholder.
   Combine this with using the ``median'' as reference point for rotation, and we get all sorts
   of unpredictable behaviour
 
-All theses problems aren't fundamental though, they can be amended by an attempt to handle
-all involved aspects of the calculation as systematic as possible.
+All theses problems aren't fundamental though, they can be amended by actually using the available
+tracking data and by consciously picking _one reasonable approximation_ and handling all the necessary
+calculations systematically, uniform, and without the attempt to cut corners.
 
-Basic Concept of the reworked Version
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Concept for the reworked Version
+--------------------------------
 
-To get to such a more uniform approach, in my reworked version, all data measurements are organised
-as *normalised contributions*, which are then combined by a *weighted average*.
+To get to such a more uniform approach, in my reworked version, we measure the movement parameters
+in several probe points (tracking markers) and combine the *normalised contributions* for each
+parameter by a *weighted average*.
 
-A 100% mathematical correct calculation would require us to _integrate_ these contributions -- that is,
-for each single frame to average the steps of increment over all track, and then to sum up the steps
-globally from start to end frame. Obviously, this isn't feasible, especially for longer video sequences
+Basic assumptions
+~~~~~~~~~~~~~~~~~
+We intend to apply a *2D workflow* -- which is distinct and must not be confused with a 3D workflow.
+In post-production, a 2D workflow starts and ends at the image level, _without any_ modelling, spatial
+reconstruction, camera mapping or rendering of virtual remoulded elements into the reconstructed image.
+While a 3D workflow might open new and thrilling possibilities, typically a 2D workflow is chosen
+and preferred, when there is no need for spatial reconstruction, since all we want to do is to
+perform some direct image manipulation. In such situations, a 2D workflow is less cost intensive
+and error prone.
+
+Typical *usage scenarios*
+
+- fix minor deficiencies (shaky tripod, jerk in camera movement)
+- poor man's steadycam (when a real steadycam was not available, affordable or applicable)
+- as preparation for masking, matching and rotoscoping
+
+It is not uncommon for 2D stabilisation to have to deal with somewhat imperfect and flawed footage.
+
+Calculation model
+~~~~~~~~~~~~~~~~~
+Given this usage scenario, we don't even attempt to recreate or solve for the original camera's
+3D movement; rather we postulate a affine-linear image transformation (translation + rotation and scale)
+and fit it with measurement values. Measurements are taken at several _tracked image features_, available
+as tracks from Blender's tracking component. Moreover, we acknowledge the fact these might be inaccurate --
+so we allow the user to use one set of tracking points to determine the image translation offset, while
+another set of tracking points is used to measure rotation and scale relative to the translation offset.
+Measurements are set up in a way to normalise away the different tracking point locations, so that every
+point basically contributes a ``similar'' value. Individual contributions can then be combined by
+weighted average -- allowing the user to control and fade out the effect of individual measurement
+points. As stated before, the general assumption is that the _user_ knows and understands the
+spatial image structure and provides sensible measurement points; the averaging helps to work
+around image deficiencies and perspective movements.
+
+A mathematical correct calculation would require us to _integrate_ the step wise measurement contributions --
+that is, for each single frame to determine the average increment of all tracks, and then to sum up the
+incremental steps globally to form a movement path from start to end frame. Obviously, such a calculation
+would be problematic to _implement_, especially for longer video sequences, leading either to a quadratic
+calculation pattern or necessitating a cache of per frame partial sums.
+
 But this calculation can be approached reasonably by looking at a start frame and the current frame,
 and then using (vector) distances to get the whole contribution of a track in one step. Basically we
 swap integration and averaging, and we exploit the simple geometric nature of the contributions to
-do the integration symbolic, instead of numeric. Thus we calculate the cumulated contribution
-for each track and then average over all the tracks. This approach doesn't capture the effect
-of track weights changing under way, but this error is acceptable.
+perform a symbolic integration, instead of summing per frame contributions numerically.
+Thus we calculate the cumulated contribution
+for each track _and then_ average over all the tracks. This approach doesn't capture the effect
+of track weights _changing under way,_ only the effect of the track weights _at current frame,_
+yet this error seems acceptable.
 
-To deal with the flexible track start positions, we introduce the following definitions
+To deal with the flexible track start positions possible in Blender, we introduce the following definitions
 
 anchor frame::
   this is a global reference point and can be just frame 0 -- but preferably it is chosen
@@ -91,7 +130,7 @@ Together, this allows to ``bootstrap'' the calculation for all tracks.
 
 normalised contributions
 ~~~~~~~~~~~~~~~~~~~~~~~~
-For each data feed, we try to get the contributions into a ``logically standardised'' shape.
+For each data feed, we try to get the contributions into a ``logically similar'' shape.
 
 - for offsets, we subtract the position at the reference frame
 - for angles, we subtract the angle measurement at reference frame
@@ -101,27 +140,35 @@ It figures that in practice this normalisation constant and the baseline can be 
 a single pre computed value per each track and data feed.
 
 By following this rule, for each data feed we get a measurement which represents the _observed
-movement of the image frame_. We try to keep that clearly distinct from the setup of a function
-to _compensate_ this movement. But this compensation function _must be defined in a way
-corresponding precisely to the way of retrieving the data measurement.
+movement of the image frame_. We try to keep these measurements clearly distinct from the setup
+of a function to _compensate_ this movement. But this compensation function _must be defined in a way
+corresponding precisely to the way used to retrieve the data measurement_.
 
 Especially this means that, for compensation, the rotation has to be performed around _exactly_
 the same _pivot point_, which has previously been used to retrieve the rotation information
 for this frame.
 
 The Pivot Frame Problem
-~~~~~~~~~~~~~~~~~~~~~~~
-The most tricky part is how to pick the pivot frame for rotation and scale compensation.
-A 100% compensation is possible only when this pivot has been chosen suitably. Yet there
+^^^^^^^^^^^^^^^^^^^^^^^
+The most tricky part is how to pick the pivot point for rotation and scale compensation.
+To be more precise, we have to distinguish _several pivots_ involved in the process.
+
+- the (accidental) rotation centre of the original camera movement to be compensated
+- the rotation centre chosen deliberately by the camera operator for moving shots
+- the centre used in the 2D stabiliser to retrieve measurements and move the frame for compensation
+
+A 100% compensation is possible only when _this latter pivot_ has been chosen suitably. Yet there
 seems to be no easy rule for this choice. Especially we have to consider that in practice
 tracking points are not 100% stable and contain some error, both image quantisation error
-and errors caused by 3D perspective. Especially the latter -- movement of tracking points in
-3D space -- tends to produce spurious rotation information.
+and errors caused by 3D perspective. Especially movement of tracking points in
+3D space tends to produce spurious rotation information. This is a major obstacle
+for any attempt to figure out ``the real'' pivot automatically.
 
 As a simple starting point, for this reworked version I've chosen just the image centre as
-pivot point -- but the _image centre after applying the translation compensation_. The following
-diagram shows the situation when compensating a rotation movement. Note that for the original
-image in camera, the rotation centre is _not_ on the horizon, but slightly above.
+pivot point -- but the _image centre after applying the translation compensation_. It remains
+to be discussed if there could be a better choice, or if we should leave this choice to the user.
+The following diagram shows the situation when compensating a rotation movement. Note that for
+the original image in camera, the rotation centre is _not_ on the horizon, but slightly above.
 
 image::https://github.com/Ichthyostega/blender/raw/stabilizer_demo/stabilizer.png["what we do to compensate 2d image movement", height=768]
 
@@ -129,32 +176,34 @@ step-1::
   we determine the translation offset by averaging over the measurement points
 step-2::
   we shift the pivot point (= image centre) of frame-B by the translation compensation.
-  This happens to bring it to the corresponding position (image centre) of frame-A
+  This happens to bring it close to the corresponding position (image centre) of frame-A
 step-3::
   now we can measure the _angle changes_ for each tracking point. We then average over these
   angle contributions. Note: in this example, the asymmetry of the pivot point relative to the horizon
-  causes slightly differing angles for both points; the average angle lies in the middle
+  causes slightly differing angles for both points; the resulting average angle lies in the middle
 
 When we now rotate the frame-B _around the translation compensated pivot point_ and then
 apply the translation offset, we get a close match, but we miss the target points by a
-small margin. In this example, we can just ``see'' that the correct pivot point would
-have been where the two horizon lines cross -- but we shouldn't think that matters
+small margin. In this example, we can just ``see'' that a better pivot point would
+have been where the two horizon lines cross -- but we shouldn't assume that matters
 are as clear in a real world situation
 
-- the rotation centre does not necessarily lie on the horizon line nor the frame centre.
-  In fact, it can be _anywhere_ in the frame, just how the camera operator sees fit
+- the original rotation centre does not necessarily lie on the horizon line nor the frame centre.
+  In fact, it can be _anywhere_ in the frame, or even outside the frame, since it is an arbitrary
+  combination of accidental movement, and a free choice of movement by the camera operator
 - in practice, the movements of the tracking points are not ``clean'' (like in this
-  example), but contain some fuzziness or errors
+  example), but contain some fuzziness or errors caused by motion blur, shape and
+  perspective changes, or by real movements of depicted objects during the shot.
 
 Features of this rework of Blender's 2D stabilizer
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--------------------------------------------------
 - ability to pick multiple tracks for translation compensation, and to pick the same
   or other tracks for rotation compensation.
 - detection of scale changes (Zoom) together with rotation
 - the ability to define a *expected target position* of the stabilized image
 
 Image Target Position
-^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~
 In practice, stabilized shots are rarely static. Rather, the camera made all kinds
 of zoom, pan, and travelling movements. Deliberately, _we want to reconstruct these movements_
 -- we do not want to ``correct'' the original movements, rather we want to re-do them
