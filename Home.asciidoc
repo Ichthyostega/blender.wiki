@@ -173,10 +173,15 @@ the original image in camera, the rotation centre is _not_ on the horizon, but s
 image::https://github.com/Ichthyostega/blender/raw/stabilizer_demo/stabilizer.png["what we do to compensate 2d image movement", height=768]
 
 step-1::
-  we determine the translation offset by averaging over the measurement points
+  we determine the translation offset by averaging over the measurement points +
+  please note: what we _measure_ is how the image elements are shifted _inside_ the frame,
+  not how the frame itself needs to be shifted for compensation. This explains the direction
+  of the measured translation vector (in this example down and right)
 step-2::
-  we shift the pivot point (= image centre) of frame-B by the translation compensation.
-  This happens to bring it close to the corresponding position (image centre) of frame-A
+  we shift the pivot point (= image centre) of frame-B by the measured translation, i.e.
+  we shift the pivot alongside with the image elements, to the amount we have determined
+  them to be shifted.
+  This happens to bring the pivot close to the corresponding position (image centre) of frame-A
 step-3::
   now we can measure the _angle changes_ for each tracking point. We then average over these
   angle contributions. Note: in this example, the asymmetry of the pivot point relative to the horizon
