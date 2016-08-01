@@ -1,0 +1,28 @@
+****************
+2D Stabilization
+****************
+
+How it works
+============
+
+
+First of all is the list of tracks to be used to compensate for camera jumps, or location.
+It works in the following way: it gets tracks from the list of tracks used for location
+stabilization and finds the median point of all these tracks on the first frame.
+On each frame, the algorithm makes this point have the same position in screen coordinates by
+moving the whole frame. In some cases it is not necessary to fully compensate camera jumps and
+*Location Influence* can be used in such cases.
+
+The camera can also have rotated a bit, adding some tilt to the footage.
+There is the *Stabilize Rotation* option to compensate for this tilt.
+A single extra track needs to be set for this, and it works in the following way.
+On first frame of the movie, this track is connected with the median point of the tracks from
+list above and angle between horizon and this segment is kept constant through the whole footage.
+The amount of rotation applied to the footage can be controlled by *Rotation Influence*.
+
+If the camera jumps a lot, there will be noticeable black areas near image boundaries.
+To get rid of these black holes, there is the *Autoscale* option,
+which finds smallest scale factor which, when applied to the footage,
+would eliminate all the black holes near the image boundaries.
+There is an option to control the maximal scale factor *Maximal Scale*,
+and the amount of scale applied to the footage *Scale Influence*.
