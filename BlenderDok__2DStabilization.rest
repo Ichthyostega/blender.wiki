@@ -2,8 +2,51 @@
 2D Stabilization
 ****************
 
+The 2D video stabilization is a feature built on top of Blender's image feature
+tracking abilities: we use some ''tracking points'' to remove shakiness, bumps and
+jerks from video footage. Typically, image stabilization is part of an *2D workflow*
+to prepare and improve footage prior to further processing or modelling steps.
+
+Typical *usage scenarios*
+
+* fix minor deficiencies (shaky tripod, jerk in camera movement)
+* poor man’s steadycam (when a real steadycam was not available, affordable or applicable)
+* as preparation for masking, matching and rotoscoping
+
+It is not uncommon for 2D stabilisation to have to deal with somewhat imperfect and flawed footage.
+
+
 How it works
 ============
+To detect spurious movement in a given shot, we'll assume a simplified model about this movement.
+We then try to fit the movement of tracked features with this simplified model to derive a
+compensation. Of course, this works only to the degree our simplified model is adequate -- in
+practice, this simplified approach works surprisingly well even with rather complicated shots,
+where our basic assumption was just an approximation of much more elaborated movements.
+
+This simplified model underlying the 2D stabilization assumes movement by an *affine-linear transform*:
+
+* the camera is pushed up/down/sideways by some *translation component*
+* the image is then tilted and scaled around a *pivot point* (rotation centre)
+
+To compensate movement according to this simplified model, the 2D stabilizator proceeds in two steps.
+First we try to detect the translation offset from the weighted average of all ''translation tracking points''.
+After compensating this translation component, we then use additional ''rotation/scale tracking points''
+to detect rotation around a given pivot point. Again, we detect rotation and scale changes through
+a weighted average of all the rotation/scale tracking points given.
+
+In the current version, the *pivot point* is fixed to the image centre ''after translation compensation''. <br/>
+This is far from optimal -- we plan further options to better control the pivot point in future releases.
+
+Stabilization tracks
+====================
+Thus, as foundation for any image stabilization, we need tracked image features to derive the movements.
+These ''tracking points'' or "tracks" can be established with Blender's image feature tracking component. [LINK].
+The right choice of points to track is somewhat tricky, yet crucial for successful image stabilization.
+Often, we're here because we'll have to deal with imperfect footage. In such cases, the ''averaging of tracks''
+helps to work around image or tracking errors at some point. Moreover, when the footage contains perspective
+induced movements, symmetrically placed tracking points above and below the horizon can be used to cancel
+out this spurious movement and get stabilization to the focal area in between. [NEED EXAMPLE IMAGES HERE]
 
 
 First of all is the list of tracks to be used to compensate for camera jumps, or location.
