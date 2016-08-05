@@ -48,21 +48,21 @@ helps to work around image or tracking errors at some point. Moreover, when the 
 induced movements, symmetrically placed tracking points above and below the horizon can be used to cancel
 out this spurious movement and get stabilization to the focal area in between. [NEED EXAMPLE IMAGES HERE]
 
+Tracks can be added in two groups
 
-First of all is the list of tracks to be used to compensate for camera jumps, or location.
-It works in the following way: it gets tracks from the list of tracks used for location
-stabilization and finds the median point of all these tracks on the first frame.
-On each frame, the algorithm makes this point have the same position in screen coordinates by
-moving the whole frame. In some cases it is not necessary to fully compensate camera jumps and
-*Location Influence* can be used in such cases.
+* first of all is the list of tracks to be used to compensate for jumps in the
+  camera location. From all the tracking points added to this group, we calculate
+  a weighted average. We then try to keep this average location constant during
+  the whole shot. Thus it is a good idea to use tracking markers close to and
+  centred around the most important subject
+* a second selection of tracks is used to keep the rotation and scale of the image constant.
+  You may use the same tracks for both selections. But usually it is best to use tracking
+  points with large distance from the image centre, and symmetrically, on both sides,
+  to capture the angular movements more precisely. Similar to the "location" case,
+  we calculate an average angular contribution and then try to keep this value
+  constant during the whole shot.
 
-The camera can also have rotated a bit, adding some tilt to the footage.
-There is the *Stabilize Rotation* option to compensate for this tilt.
-A single extra track needs to be set for this, and it works in the following way.
-On first frame of the movie, this track is connected with the median point of the tracks from
-list above and angle between horizon and this segment is kept constant through the whole footage.
-The amount of rotation applied to the footage can be controlled by *Rotation Influence*.
-
+---
 If the camera jumps a lot, there will be noticeable black areas near image boundaries.
 To get rid of these black holes, there is the *Autoscale* option,
 which finds smallest scale factor which, when applied to the footage,
