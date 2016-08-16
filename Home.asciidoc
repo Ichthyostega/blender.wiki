@@ -8,6 +8,11 @@ _This is a clone from Blender upstream git -- for experiments, extensions, patch
 Improving the 2D stabiliser function
 ------------------------------------
 
+NOTE: the resulting https://developer.blender.org/D583[improvement D583]
+      was *accepted to official Blender* master with
+      https://developer.blender.org/rBb167720[Git commit b167720] +
+      It is expected to become part of official Blender Release *2.78* and above
+
 Recently I tried to use Blender to prepare some video shots for editing. +
 
 While generally speaking the tracker component of Blender is very powerful and opens endless possibilities,
